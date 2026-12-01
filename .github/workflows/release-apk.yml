@@ -25,7 +25,6 @@ jobs:
       - name: Restore or verify required build files
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
             if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '^[[:space:]]*{'; then
@@ -42,14 +41,6 @@ jobs:
             echo "::error::Missing app/src/main/res/values/firebase_applet_config.xml in repository."
             exit 1
           fi
-          if [ -f debug.keystore.base64 ]; then
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
-          else
-            echo "::error::Missing debug.keystore.base64. Upload debug.keystore.base64 to GitHub, or add its contents as an Actions secret named DEBUG_KEYSTORE_BASE64."
-            exit 1
-          fi
           [ -f .env.example ] || touch .env.example
 
       - name: Set up JDK 21
@@ -57,6 +48,29 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Restore or generate debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+          else
+            echo "::warning::debug.keystore.base64 not found; generating a fresh debug.keystore. If Google Sign-In fails on the CI APK, add the SHA-1 printed below to your Firebase Android app."
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storetype PKCS12 \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
+          fi
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
