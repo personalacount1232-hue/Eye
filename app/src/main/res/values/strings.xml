@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">CommunityEye</string>
+    <string name="tagline_civic">See it. Protect privacy. Fix it together.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_feed">Feed</string>
+    <string name="nav_report">Report</string>
+    <string name="nav_impact">Impact</string>
+    <string name="action_report_gov">Report to Government</string>
+    <string name="action_second">Second</string>
+    <string name="action_share">Share</string>
+    <string name="action_flag">Flag</string>
+    <string name="crime_safety_warning">Non-Emergency Notice: For active danger or crimes in progress, call local emergency services immediately. Never post private names, doxxing details, or unblurred license plates.</string>
+    <string name="offline_saved_banner">Offline drafts queued locally</string>
+    <string name="sync_now">Sync Now</string>
+</resources>

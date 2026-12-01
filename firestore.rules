@@ -1,0 +1,273 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'personalacount1232@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             data.impactScore is int && data.impactScore >= 0 && data.impactScore <= 1000000 &&
+             data.reportsCount is int && data.reportsCount >= 0 && data.reportsCount <= 100000 &&
+             data.resolvedCount is int && data.resolvedCount >= 0 && data.resolvedCount <= 100000 &&
+             data.verifiedCount is int && data.verifiedCount >= 0 && data.verifiedCount <= 100000 &&
+             data.phoneVerified is bool &&
+             data.badges is list && data.badges.size() <= 20 &&
+             (data.badges.size() == 0 || (data.badges[0] is string && data.badges[0].size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserPrivateContact(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+             (!('preferredCity' in data) || (data.preferredCity is string && data.preferredCity.size() <= 100)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReport(data) {
+      return data.authorId is string && isValidId(data.authorId) &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 60 &&
+             data.anonymousPost is bool &&
+             data.headline is string && data.headline.size() >= 3 && data.headline.size() <= 120 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.category in ['sanitation', 'infrastructure', 'lighting', 'graffiti', 'crime', 'other'] &&
+             data.severity in ['low', 'medium', 'high'] &&
+             data.status in ['open', 'in_progress', 'resolved'] &&
+             (data.latitude is float || data.latitude is int) && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             (data.longitude is float || data.longitude is int) && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.locationFuzzed is bool &&
+             (data.category != 'crime' || data.locationFuzzed == true) &&
+             data.locationLabel is string && data.locationLabel.size() >= 1 && data.locationLabel.size() <= 140 &&
+             (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 350000)) &&
+             data.upvoteCount is int && data.upvoteCount >= 0 && data.upvoteCount <= 1000000 &&
+             data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 100000 &&
+             data.flagCount is int && data.flagCount >= 0 && data.flagCount <= 10000 &&
+             data.hiddenByModeration is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidComment(data) {
+      return data.reportId is string && isValidId(data.reportId) &&
+             data.authorId is string && isValidId(data.authorId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             (!('parentCommentId' in data) || (data.parentCommentId is string && isValidId(data.parentCommentId))) &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFlag(data) {
+      return data.reportId is string && isValidId(data.reportId) &&
+             data.reporterId is string && isValidId(data.reporterId) &&
+             data.reason in ['spam', 'doxxing_pii', 'vigilantism', 'graphic_content', 'misinformation'] &&
+             data.details is string && data.details.size() <= 500 &&
+             data.status in ['pending', 'reviewed_kept', 'reviewed_removed'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Public Civic Profiles (No PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.impactScore >= 0;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'impactScore', 'reportsCount', 'resolvedCount', 'verifiedCount', 'phoneVerified', 'badges', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'avatarUrl', 'impactScore', 'reportsCount', 'resolvedCount', 'verifiedCount', 'phoneVerified', 'badges', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'impactScore', 'reportsCount', 'resolvedCount', 'verifiedCount', 'phoneVerified', 'badges', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // 1b. Owner-Isolated Private PII Contact Subcollection
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && docId == 'contact' && request.auth.uid == userId;
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         docId == 'contact' &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'phoneNumber', 'preferredCity', 'updatedAt']) &&
+                         isValidUserPrivateContact(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         docId == 'contact' &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         isValidUserPrivateContact(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phoneNumber', 'preferredCity', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && docId == 'contact' && request.auth.uid == userId;
+      }
+    }
+
+    // 2. Public Civic Reports
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId);
+      allow list: if isSignedIn() && (resource.data.hiddenByModeration == false || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().upvoteCount == 0 &&
+                       incoming().commentCount == 0 &&
+                       incoming().flagCount == 0 &&
+                       incoming().hiddenByModeration == false &&
+                       incoming().keys().hasAll(['authorId', 'authorDisplayName', 'anonymousPost', 'headline', 'description', 'category', 'severity', 'status', 'latitude', 'longitude', 'locationFuzzed', 'locationLabel', 'upvoteCount', 'commentCount', 'flagCount', 'hiddenByModeration', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorDisplayName', 'anonymousPost', 'headline', 'description', 'category', 'severity', 'status', 'latitude', 'longitude', 'locationFuzzed', 'locationLabel', 'photoBase64', 'upvoteCount', 'commentCount', 'flagCount', 'hiddenByModeration', 'createdAt', 'updatedAt']) &&
+                       isValidReport(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Tier 1: Admin Moderation
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hiddenByModeration', 'updatedAt'])) ||
+                         // Tier 2: Author Edits (non-terminal)
+                         (existing().status != 'resolved' &&
+                          request.auth.uid == existing().authorId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['headline', 'description', 'severity', 'status', 'updatedAt'])) ||
+                         // Tier 3: Community Status Progression (non-terminal)
+                         (existing().status != 'resolved' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                          incoming().status in ['in_progress', 'resolved']) ||
+                         // Tier 4: Atomic Upvote Counter Sync
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['upvoteCount', 'updatedAt']) &&
+                          ((incoming().upvoteCount == existing().upvoteCount + 1 &&
+                            existsAfter(/databases/$(database)/documents/reports/$(reportId)/upvotes/$(request.auth.uid))) ||
+                           (incoming().upvoteCount == existing().upvoteCount - 1 &&
+                            !existsAfter(/databases/$(database)/documents/reports/$(reportId)/upvotes/$(request.auth.uid))))) ||
+                         // Tier 5: Comment Counter Sync
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']) &&
+                          incoming().commentCount == existing().commentCount + 1) ||
+                         // Tier 6: Community Flag Sync (auto-hide at >= 3 flags)
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['flagCount', 'hiddenByModeration', 'updatedAt']) &&
+                          incoming().flagCount == existing().flagCount + 1 &&
+                          (incoming().flagCount < 3 || incoming().hiddenByModeration == true))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(reportId) && (existing().authorId == request.auth.uid || isAdmin());
+
+      // 2a. Threaded Comments Subcollection
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(reportId) && isValidId(commentId);
+        allow list: if isSignedIn() && resource.data.reportId == reportId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(reportId) &&
+                         isValidId(commentId) &&
+                         incoming().reportId == reportId &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll(['reportId', 'authorId', 'authorName', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['reportId', 'authorId', 'authorName', 'parentCommentId', 'body', 'createdAt']) &&
+                         isValidComment(incoming()) &&
+                         exists(/databases/$(database)/documents/reports/$(reportId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(reportId) && isValidId(commentId) && (existing().authorId == request.auth.uid || isAdmin());
+      }
+
+      // 2b. Per-User Upvote Marker Subcollection
+      match /upvotes/{userId} {
+        allow get: if isSignedIn() && isValidId(reportId) && isValidId(userId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+        allow create: if isSignedIn() &&
+                         isValidId(reportId) &&
+                         isValidId(userId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         exists(/databases/$(database)/documents/reports/$(reportId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(reportId) && isValidId(userId) && request.auth.uid == userId;
+      }
+    }
+
+    // 3. Content Moderation Flags
+    match /flags/{flagId} {
+      allow get: if isSignedIn() && isValidId(flagId) && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(flagId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['reportId', 'reporterId', 'reason', 'details', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reportId', 'reporterId', 'reason', 'details', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidFlag(incoming()) &&
+                       exists(/databases/$(database)/documents/reports/$(incoming().reportId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(flagId) &&
+                       isAdmin() &&
+                       isValidFlag(incoming()) &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().reportId == existing().reportId &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'pending' &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin();
+    }
+
+    // 4. Admin Allowlist (Read-only self lookup)
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list, write: if false;
+    }
+  }
+}

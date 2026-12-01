@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public civic contributor profile, impact score, and earned badges (zero PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Public display name." },
+        "avatarUrl": { "type": "string", "description": "Optional photo URL." },
+        "impactScore": { "type": "integer", "description": "Accumulated civic impact points." },
+        "reportsCount": { "type": "integer", "description": "Total civic reports submitted." },
+        "resolvedCount": { "type": "integer", "description": "Total issues resolved." },
+        "verifiedCount": { "type": "integer", "description": "Total community verifications/seconds." },
+        "phoneVerified": { "type": "boolean", "description": "Whether optional contact verification was completed." },
+        "badges": { "type": "array", "description": "Earned civic badge identifiers." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "impactScore", "reportsCount", "resolvedCount", "verifiedCount", "phoneVerified", "badges", "createdAt", "updatedAt"]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "Owner-only private contact & PII document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Auth UID." },
+        "email": { "type": "string", "description": "User email address." },
+        "phoneNumber": { "type": "string", "description": "Optional phone number for anti-spam verification." },
+        "preferredCity": { "type": "string", "description": "User preferred city/jurisdiction." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "updatedAt"]
+    },
+    "CivicReport": {
+      "title": "CivicReport",
+      "description": "Geo-tagged public civic nuisance or safety report.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Authenticated author UID (stored even when anonymousPost is true)." },
+        "authorDisplayName": { "type": "string", "description": "Public author name or 'Anonymous Neighbor'." },
+        "anonymousPost": { "type": "boolean", "description": "Hides author identity in public feed." },
+        "headline": { "type": "string", "description": "Short issue headline." },
+        "description": { "type": "string", "description": "Detailed description of the issue." },
+        "category": { "type": "string", "enum": ["sanitation", "infrastructure", "lighting", "graffiti", "crime", "other"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "latitude": { "type": "number", "description": "Latitude coordinate (fuzzed ~150m for crime)." },
+        "longitude": { "type": "number", "description": "Longitude coordinate (fuzzed ~150m for crime)." },
+        "locationFuzzed": { "type": "boolean", "description": "True when coordinates were quantized for safety." },
+        "locationLabel": { "type": "string", "description": "Human-readable street/neighborhood label." },
+        "photoBase64": { "type": "string", "description": "Optional compressed, privacy-blurred JPEG thumbnail." },
+        "upvoteCount": { "type": "integer", "description": "Number of community seconds/upvotes." },
+        "commentCount": { "type": "integer", "description": "Number of comments." },
+        "flagCount": { "type": "integer", "description": "Number of moderation flags." },
+        "hiddenByModeration": { "type": "boolean", "description": "True when hidden pending moderation review." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["authorId", "authorDisplayName", "anonymousPost", "headline", "description", "category", "severity", "status", "latitude", "longitude", "locationFuzzed", "locationLabel", "upvoteCount", "commentCount", "flagCount", "hiddenByModeration", "createdAt", "updatedAt"]
+    },
+    "ReportComment": {
+      "title": "ReportComment",
+      "description": "Threaded community comment on a civic report.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "description": "Parent report ID." },
+        "authorId": { "type": "string", "description": "Comment author UID." },
+        "authorName": { "type": "string", "description": "Comment author display name." },
+        "parentCommentId": { "type": "string", "description": "Optional parent comment ID for threaded replies." },
+        "body": { "type": "string", "description": "Comment text." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["reportId", "authorId", "authorName", "body", "createdAt"]
+    },
+    "ReportUpvote": {
+      "title": "ReportUpvote",
+      "description": "Per-user upvote/second marker for a report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Voter UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "ModerationFlag": {
+      "title": "ModerationFlag",
+      "description": "User-submitted moderation flag for spam, doxxing, or vigilantism.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "description": "Flagged report ID." },
+        "reporterId": { "type": "string", "description": "Reporter UID." },
+        "reason": { "type": "string", "enum": ["spam", "doxxing_pii", "vigilantism", "graphic_content", "misinformation"] },
+        "details": { "type": "string", "description": "Optional context." },
+        "status": { "type": "string", "enum": ["pending", "reviewed_kept", "reviewed_removed"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["reportId", "reporterId", "reason", "details", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public civic profile and leaderboard stats."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Owner-isolated private contact details."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CivicReport" },
+      "description": "Public civic issue reports."
+    },
+    "/reports/{reportId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ReportComment" },
+      "description": "Threaded discussions under a report."
+    },
+    "/reports/{reportId}/upvotes/{userId}": {
+      "schema": { "$ref": "#/entities/ReportUpvote" },
+      "description": "Deterministic single upvote per user per report."
+    },
+    "/flags/{flagId}": {
+      "schema": { "$ref": "#/entities/ModerationFlag" },
+      "description": "Moderation review queue."
+    }
+  }
+}

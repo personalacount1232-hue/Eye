@@ -1,0 +1,6 @@
+{
+  "name": "CommunityEye",
+  "description": "Community-driven civic engagement and neighborhood issue reporting platform with OpenStreetMap visualization, on-device privacy blurring, and formal PDF government complaint generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
